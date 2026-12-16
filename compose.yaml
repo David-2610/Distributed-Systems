@@ -1,0 +1,35 @@
+name: distributed-systems-lab
+x-node: &node
+  image: distributed-systems-lab:local
+  init: true
+  stop_grace_period: 30s
+
+services:
+  master:
+    <<: *node
+    pull_policy: never
+    build:
+      context: ./cluster
+      network: none
+    hostname: master
+    command: [master]
+    ports:
+      - "127.0.0.1:9870:9870"
+      - "127.0.0.1:8088:8088"
+    volumes:
+      - master-data:/data
+      - ./data:/lab/data:ro
+      - ./jobs:/lab/jobs:ro
+  worker1:
+    <<: *node
+    pull_policy: never
+    hostname: worker1
+    command: [worker1]
+    depends_on: [master]
+    profiles: [worker]
+    volumes:
+      - worker-data:/data
+
+volumes:
+  master-data:
+  worker-data:

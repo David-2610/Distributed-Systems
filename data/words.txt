@@ -1,0 +1,77 @@
+on monday morning the students opened the campus library before the first class
+rain had fallen through the night and water stood beside the front steps
+inside the reading room a yellow lantern rested on the desk
+a notebook lay open beside it with a question at the top
+which words tell the story of a place over the course of a week
+
+the students decided to collect a small record of ordinary campus life
+each student would visit one place and write down what happened there
+one student chose the library and another chose the railway station
+a third student chose the market and a fourth chose the river
+at sunset they would meet in the reading room and compare their notes
+
+the library was quiet until a box of donated books arrived
+the box held a field guide to birds and a book about trees
+between their covers someone had pressed a leaf as thin as paper
+the librarian placed the leaf near the window and opened the guide
+three students spent their lunch break trying to name the tree
+
+at the railway station the morning train arrived ten minutes late
+a porter carried two red bags from the platform to the street
+a child counted the coaches and lost count when a pigeon landed nearby
+the station clock kept ticking above a bench wet with rain
+when the train left the child began counting pigeons instead
+
+at the market a fruit seller arranged green mangoes beside ripe bananas
+the first customer bought six mangoes and asked for a paper bag
+the second customer asked when the sweet mangoes would arrive
+by noon the seller had answered the same question twelve times
+the student wrote the word mangoes again and turned the page
+
+beside the river two workers repaired the steps near the old bridge
+one carried stone while the other mixed sand and water
+every few minutes a bicycle crossed the bridge with a soft rattle
+the student could hear the river clearly whenever the bicycles stopped
+she wrote that silence had been the hardest thing to record
+
+that evening the students spread their notebooks across the library desk
+they could remember the stories but they could not agree on the most common word
+one guessed rain because the whole week had started with a storm
+another guessed market because the fruit seller had repeated the same answer
+the librarian suggested that they count the words and settle the question
+
+the next morning they entered their notes into a single text file
+they copied the file into hdfs and opened it again to check the first line
+then they ran the word count program with hadoop mapreduce
+the mapper read the words and gave each occurrence a count of one
+matching words came together and the reducer added their counts
+
+while the program ran the students tried the same exercise by hand
+one student read aloud while another made marks on a sheet of paper
+after twenty lines they disagreed about whether a word had appeared six times or seven
+they went back to the first line and began counting once more
+by then the computer had finished and the results were ready
+
+in the afternoon they opened the same input with spark
+the program split each line into words and counted matching words together
+the students placed the spark output beside the mapreduce output
+they checked the frequent words first and then checked words that appeared only once
+both programs had read the same file and produced the same counts
+
+on wednesday they added a worker and ran the spark program again
+the driver on the master sent tasks to the executor on the worker
+when the tasks finished the driver received the results
+the students could see the worker name beside each count in the terminal
+this time they could explain where the counting had taken place
+
+before leaving they tried an experiment small enough to check by sight
+one student picked up the lantern and carried it to the window
+another wrote that the lantern cast a circle of light on the wet steps
+the librarian asked them to leave the lantern beside the door
+they saved the new lines and ran the count again
+
+on friday the four students returned to the places they had visited
+the river was lower and the steps beside the bridge were dry
+the fruit seller had sweet mangoes and the morning train arrived on time
+in the library the pressed leaf still rested beside the field guide
+someone had left a note with the name of the tree

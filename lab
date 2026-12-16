@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "$0")"
+usage() {
+  echo 'Usage: ./lab {build|start|worker|status|mapreduce|spark|spark-worker|spark-yarn|replicate|browse|stop}'
+}
+action=${1:-help}
+case "$action" in help|-h|--help) usage; exit ;; esac
+dc=(docker compose)
+master() { "${dc[@]}" exec -T master "$@"; }
+wait_for_hdfs() {
+  local status=0
+  master timeout 90 hdfs dfsadmin -safemode wait || status=$?
+  if (( status == 124 )); then
+    echo 'Timed out waiting for writable HDFS. Check the NameNode at http://localhost:9870.' >&2
+    echo 'If worker1 is offline after a two-node run, run sudo ./lab worker to reattach its stored blocks, then retry.' >&2
+  fi
+  return "$status"
+}
+ready() {
+  local required=$1 live running
+  for ((i=0; i<45; i++)); do
+    live=$(master timeout 10 hdfs dfsadmin -report -live 2>/dev/null |
+      sed -n 's/^Live datanodes (\([0-9]*\)).*/\1/p') || live=0
+    running=$(master timeout 10 yarn node -list -states RUNNING 2>/dev/null |
+      sed -n 's/^[[:space:]]*Total Nodes:[[:space:]]*\([0-9]*\).*/\1/p') || running=0
+    if (( live >= required && running >= required )); then
+      wait_for_hdfs
+      return
+    fi
+    sleep 2
+  done
+  echo 'Cluster registration timed out. Inspect docker compose --profile worker logs.' >&2
+  return 1
+}
+input=/lab/input/words.txt
+upload() {
+  wait_for_hdfs
+  master hdfs dfs -mkdir -p /lab/input /lab/results /user/lab /tmp
+  master hdfs dfs -put -f /lab/data/words.txt "$input"
+}
+build_image() {
+  echo 'Checking local build files...'
+  (cd cluster/vendor && sha256sum --quiet -c SHA256SUMS)
+  docker build --network=none --pull=false --tag distributed-systems-lab:local cluster
+}
+case "$action" in
+  build) build_image ;;
+  start|worker)
+    docker info --format '{{.ServerVersion}}' >/dev/null
+    if ! docker image inspect distributed-systems-lab:local >/dev/null 2>&1; then
+      if [[ -f offline/lab-runtime.tar ]]; then
+        docker image load --input offline/lab-runtime.tar
+      else
+        build_image
+      fi
+    fi
+    if [[ $action == worker ]]; then
+      "${dc[@]}" --profile worker up -d --no-build --pull never master worker1
+      ready 2
+    else
+      "${dc[@]}" up -d --no-build --pull never master
+      ready 1
+    fi
+    ;;
+  browse) exec python3 cluster/browse.py ;;
+  status)
+    master hdfs dfsadmin -report -live
+    master yarn node -list -states RUNNING
+    ;;
+  mapreduce|spark|spark-worker|spark-yarn)
+    if [[ $action == spark-worker ]]; then
+      if ! master python3 -c 'import json, urllib.request
+with urllib.request.urlopen("http://master:8080/json/", timeout=5) as response:
+    workers = json.load(response)["workers"]
+registered = [w["host"] for w in workers if w["state"] == "ALIVE"]
+raise SystemExit(registered != ["worker1"])'; then
+        echo "Spark needs worker1 registered. Run sudo ./lab worker, then retry." >&2
+        exit 1
+      fi
+    fi
+    upload
+    output=/lab/results/$action-$(cat /proc/sys/kernel/random/uuid)
+    if [[ $action == mapreduce ]]; then
+      master hadoop jar /opt/hadoop/share/hadoop/mapreduce/hadoop-mapreduce-examples-3.3.6.jar wordcount "$input" "$output"
+    else
+      args=(--master 'local[2]')
+      job_args=()
+      if [[ $action == spark-worker ]]; then
+        args=(--master spark://master:7077 --deploy-mode client --total-executor-cores 2
+              --executor-memory 768m --conf spark.driver.host=master)
+        job_args=(worker1)
+      elif [[ $action == spark-yarn ]]; then
+        args=(--master yarn --deploy-mode client --num-executors 1 --executor-memory 1g)
+      fi
+      master spark-submit "${args[@]}" /lab/jobs/wordcount.py "hdfs://master:9000$input" "hdfs://master:9000$output" "${job_args[@]}"
+    fi
+    master hdfs dfs -test -e "$output/_SUCCESS"
+    echo "Completed job. HDFS output: $output"
+    if [[ $action != spark-worker ]]; then
+      master hdfs dfs -cat "$output/part-*" | LC_ALL=C sort
+    fi
+    ;;
+  replicate)
+    ready 2
+    # Use a separate file so the WordCount input retains its own replication policy.
+    file=/lab/replication/words-$(cat /proc/sys/kernel/random/uuid).txt
+    master hdfs dfs -mkdir -p /lab/replication
+    master hdfs dfs -put /lab/data/words.txt "$file"
+    master hdfs fsck "$file" -files -blocks -locations
+    master timeout 120 hdfs dfs -setrep -w 2 "$file"
+    master hdfs fsck "$file" -files -blocks -locations
+    ;;
+  stop) "${dc[@]}" --profile worker down ;;
+  *) usage >&2; exit 2 ;;
+esac

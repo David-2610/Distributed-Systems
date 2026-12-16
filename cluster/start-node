@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -eu
+children=()
+cleanup() {
+  if (( ${#children[@]} )); then
+    kill "${children[@]}" 2>/dev/null || true
+    wait || true
+  fi
+}
+trap cleanup EXIT
+trap 'exit 0' TERM INT
+launch() {
+  "$@" &
+  children+=("$!")
+}
+case "${1:-}" in
+  master)
+    if [[ ! -f /data/name/current/VERSION ]]; then
+      [[ -z "$(ls -A /data/name)" ]] || { echo "Existing NameNode metadata needs inspection." >&2; exit 1; }
+      hdfs namenode -format -nonInteractive
+    fi
+    launch hdfs namenode
+    launch yarn resourcemanager
+    launch spark-class org.apache.spark.deploy.master.Master --host master --port 7077
+    ;;
+  worker1)
+    launch spark-class org.apache.spark.deploy.worker.Worker --host worker1 --cores 2 --memory 1g --work-dir /home/lab/spark-work spark://master:7077
+    ;;
+  *) exit 2 ;;
+esac
+# The Ubuntu browser can reach the Docker bridge IP returned by WebHDFS.
+read -r HDFS_DATANODE_ADDRESS _ < <(hostname -i)
+export HDFS_DATANODE_ADDRESS
+launch hdfs datanode
+launch yarn nodemanager
+wait -n
+exit 1

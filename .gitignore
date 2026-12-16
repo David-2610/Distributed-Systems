@@ -1,0 +1,4 @@
+/README-Execution.md
+/cluster/vendor/*
+!/cluster/vendor/SHA256SUMS
+/offline/
